@@ -31,4 +31,4 @@
 
 ## Файлы
 
-`index.html`, `style.css`, `app.js` (экран и выгрузка), `wialon-data.js` (связь с Wialon), `assets/`. После правки JS или CSS увеличьте `?v=` в `index.html`.
+`app/logo.png` (значок в меню апсов Wialon), `index.html`, `style.css`, `app.js` (экран и выгрузка), `wialon-data.js` (связь с Wialon), `assets/`. После правки JS или CSS увеличьте `?v=` в `index.html`.
