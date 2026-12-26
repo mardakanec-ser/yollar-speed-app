@@ -22,7 +22,7 @@
   // Only our own Wialon server: a forged link must not make the page load code from another site
   const HOST = 'yollarlocal.az', own = (() => { try { const u = new URL(BASE); return u.protocol === 'https:' && u.hostname === HOST; } catch (e) { return false; } })();
   const live = own && !!(Q.get('sid') || Q.get('authHash'));
-  let chain = Promise.resolve(), gen = 0, resId = null, groupId = null, useReports = true;
+  let chain = Promise.resolve(), gen = 0, resIds = [], groupId = null;
   const units = new Map(), days = new Map();          // days: "YYYY-MM-DD" → Map(unitId → {at, trips})
 
   // ---------- session ----------
@@ -54,26 +54,24 @@
   }
   async function start() {
     if (!window.__YS_TEST) await connect();
-    const [items, res, groups] = [await search('avl_unit', 0x1 | 0x4 | 0x8 | 0x400 | 0x1000), await search('avl_resource', 0x1 | 0x4), await search('avl_unit_group', 0x1)];
-    const names = new Map(res.map(r => [r.id, r.nm])), count = new Map();
+    const [items, res, grp] = [await search('avl_unit', 0x1 | 0x4 | 0x8 | 0x400 | 0x1000), await search('avl_resource', 0x1 | 0x4), await search('avl_unit_group', 0x1)];
     for (const it of items) {
       const f = Object.values(it.flds || {}).filter(x => x.n === FIELD).sort((a, b) => a.id - b.id)[0], v = f ? +f.v : 0;
       units.set(it.id, { id: it.id, name: it.nm.trim(), acct: it.bact || 0, canP: canParam(it), can: 0, last: (it.lmsg && it.lmsg.t) || 0,
         own: v >= 20 && v <= 170 ? v : 0, fieldId: f ? f.id : 0, edit: !!(it.uacl & 0x40), msgs: [], ver: 0 });
       units.get(it.id).can = units.get(it.id).canP ? 1 : 0;
-      count.set(it.bact || 0, (count.get(it.bact || 0) || 0) + 1);
     }
-    const accounts = [...count].map(([id, n]) => ({ id, n, name: names.get(id) || 'ID ' + id })).sort((a, b) => a.name.localeCompare(b.name));
-    Object.assign(api, { accounts, _res: res, _groups: groups });
-    const me = window.__YS_TEST ? null : wialon.core.Session.getInstance().getCurrUser();
-    return { units: [...units.values()], accounts, home: me ? me.getAccountId() : 0 };
+    // groups with the units this user sees; empty ones are left out
+    const groups = grp.map(g => ({ id: g.id, name: g.nm.trim(), ids: (g.u || []).filter(i => units.has(i)) })).filter(g => g.ids.length)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    Object.assign(api, { _res: res.map(x => x.id), _groups: groups });
+    return { units: [...units.values()], groups };
   }
-  // reports run in the client's own resource when the user sees it, otherwise in any resource the user sees
-  function setAccount(id) {
-    const r = api._res.find(x => x.id === id) || api._res[0]; resId = r ? r.id : null;
-    const mine = new Set([...units.values()].filter(u => u.acct === id).map(u => u.id));
-    const g = api._groups.find(x => (x.u || []).some(i => mine.has(i))); groupId = g ? g.id : null;
-    useReports = !!resId;
+  // A report runs inside a resource: first the one that owns most of the units, then the others the user sees
+  function setScope(list, group) {
+    const n = new Map(); for (const u of list) n.set(u.acct, (n.get(u.acct) || 0) + 1);
+    resIds = [...api._res].sort((a, b) => (n.get(b) || 0) - (n.get(a) || 0)).slice(0, 6);
+    const has = new Set(list.map(u => u.id)), g = api._groups.find(x => x.id === group) || api._groups.find(x => x.ids.some(i => has.has(i))); groupId = g ? g.id : null;
   }
 
   // ---------- trips and messages ----------
@@ -87,7 +85,7 @@
     const c = 'time_begin,time_end,max_speed', out = new Map(ids.map(i => [i, []]));
     const tpl = { id: 0, n: 'yollar_tmp', ct: 'avl_unit_group', p: '', tbl: [{ n: 'unit_group_trips', l: 'trips', c, cl: c, s: '', sl: '', p: '', sch: { f1: 0, f2: 0, t1: 0, t2: 0, m: 0, y: 0, w: 0 }, f: 0x110 }] };
     await call('report/cleanup_result', {});
-    const ex = await call('report/exec_report', { reportResourceId: resId, reportTemplateId: 0, reportTemplate: tpl, reportObjectId: groupId || ids[0], reportObjectSecId: 0, reportObjectIdList: ids, interval: { from, to, flags: 0 } });
+    const ex = await call('report/exec_report', { reportResourceId: resIds[0], reportTemplateId: 0, reportTemplate: tpl, reportObjectId: groupId || ids[0], reportObjectSecId: 0, reportObjectIdList: ids, interval: { from, to, flags: 0 } });
     if (!ex || !ex.reportResult) throw Object.assign(new Error('report'), { code: (ex && ex.error) || 6 });
     const tb = (ex.reportResult.tables || [])[0];
     if (tb && tb.rows) {
@@ -104,13 +102,15 @@
   async function tripsOf(list, key) {
     const from = dayStart(key), to = Math.min(dayEnd(key), Math.floor(Date.now() / 1000));
     const whole = ids => new Map(ids.map(i => [i, [{ t1: from, t2: to, max: 999 }]]));  // no reports: look through the whole day
-    const ids = list.map(u => u.id);
-    if (!useReports) return whole(ids);
+    const ids = list.map(u => u.id), h = ids.length >> 1;
+    const halves = async () => new Map([...await tripsOf(list.slice(0, h), key), ...await tripsOf(list.slice(h), key)]);
+    if (!resIds.length) return whole(ids);
+    if (ids.length > 400) return halves();
     try { return await tripReport(ids, from, to); }
     catch (e) {
       if (e.code === 1) throw e;
-      if (ids.length > 1 && (e.code === 5 || e.code === 6)) { const h = ids.length >> 1; return new Map([...await tripsOf(list.slice(0, h), key), ...await tripsOf(list.slice(h), key)]); }
-      if (e.code === 7) useReports = false; // no right to run reports
+      if (ids.length > 1 && (e.code === 5 || e.code === 6)) return halves();
+      if (e.code === 7) { resIds.shift(); return tripsOf(list, key); } // no right to run reports in this resource
       return whole(ids);
     }
   }
@@ -200,6 +200,6 @@
   }
 
   const forget = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* nothing was kept */ } };
-  const api = window.YollarSpeed = { live, lang: Q.get('lang'), forget, start, setAccount, load, setLimit, locate, place, dayKey, units,
+  const api = window.YollarSpeed = { live, lang: Q.get('lang'), forget, start, setScope, load, setLimit, locate, place, dayKey, units,
     _test: { set transport(f) { transport = f; }, set geocode(f) { geocode = f; }, days } };
 })();
