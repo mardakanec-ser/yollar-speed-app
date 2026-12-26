@@ -51,7 +51,9 @@ function draw(){const top=$('box')?.scrollTop;let h;seen=[];
 let asking=false;async function address(){if(asking)return;asking=true;const v=seen.find(x=>x.key==open);const any=await W.locate([...seen.map(x=>x.msgs[0]),...(v?v.msgs:[])]).catch(()=>false);asking=false;if(any)draw()}
 function gauge(max){const cx=165,cy=150,R=128,A=q=>(-210+q/180*240)*Math.PI/180,pt=(q,r)=>[cx+r*Math.cos(A(q)),cy+r*Math.sin(A(q))].map(n=>n.toFixed(1)).join(' ');
  const arc=(a,b,r)=>`M${pt(a,r)}A${r} ${r} 0 ${(b-a)/180*240>180?1:0} 1 ${pt(b,r)}`;let o=`<circle cx="${cx}" cy="${cy}" r="106" style="fill:var(--bg)" opacity=".5"/><path d="${arc(0,180,R)}" style="stroke:var(--track)" stroke-width="16" fill="none" stroke-linecap="round"/><path d="${arc(0,limit,R)}" style="stroke:var(--accent)" stroke-width="16" fill="none" stroke-linecap="round"/>`;
- if(max>limit)o+=`<path d="${arc(limit,Math.min(max,180),R)}" style="stroke:var(--danger)" stroke-width="16" fill="none"/>`;
+ /* всё выше порога приглушённо-красное, до самой высокой найденной скорости яркое */
+ const over=(b,c,cap)=>`<path d="${arc(limit,b,R)}" ${c} stroke-width="16" fill="none"${cap?' stroke-linecap="round"':''}/>`,dim='style="stroke:color-mix(in srgb,var(--danger) 45%,var(--bg))"';
+ o=o.replace(/(?=<path[^>]*>$)/,over(180,dim,1))+over(180,dim);if(max>limit)o+=over(Math.min(max,180),'style="stroke:var(--danger)"');
  for(let q=0;q<=180;q+=10)o+=`<path d="M${pt(q,R-14)}L${pt(q,R-(q%30?19:25))}" style="stroke:var(--ink)" stroke-opacity="${q%30?.35:.8}" stroke-width="2"/>`;
  for(let q=0;q<=180;q+=30){const[x,y]=pt(q,R-39).split(' ');o+=`<text x="${x}" y="${+y+4}" text-anchor="middle" style="fill:var(--ink2)" font-size="13">${q}</text>`}
  o+=`<path d="M${pt(limit,R-11)}L${pt(limit,R+13)}" style="stroke:var(--ink)" stroke-width="4" stroke-linecap="round"/>`;$('gauge').innerHTML=o}
