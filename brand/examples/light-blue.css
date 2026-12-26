@@ -1,0 +1,17 @@
+/* Светлая палитра: скопируйте содержимое в ../brand.css */
+:root{
+color-scheme:light;
+--bg:#f6f8fc;
+--ink:#13233f;
+--accent:#1f5eff;
+--on-accent:#ffffff;
+--danger:#d3262f;
+--warn:#8a5a00;
+--can:#0b7f8c;
+--link:#1c4fd6;
+--doc:#1f4fc4;
+--veil:92%;                   /* насколько фон закрывает левую часть картинки шапки: светлой палитре нужно около 92% */
+--row:#fff;                   /* фон строк, необязательно */
+--h:Geologica,"Segoe UI",sans-serif;
+--t:Onest,"Segoe UI",system-ui,sans-serif;
+}
