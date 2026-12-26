@@ -10,9 +10,18 @@
   const GPS_MAX = 220;                                // faster than this = GPS error
   const CAN_SENSOR = /speed|sür[əe]t(?!l)|скорост/i;  // "Sürətlənmə" is acceleration, not speed
   const TODAY_TTL = 4 * 60e3;                         // today's trips are asked again after this
-  const Q = new URLSearchParams(location.search);
+  // The session is moved from the address bar to this tab's storage: a copied address opens nothing, a reload still works.
+  const KEY = 'yollar-speed-open';
+  let opened = location.search;
+  try {
+    if (/[?&](sid|authHash)=/.test(opened)) { sessionStorage.setItem(KEY, opened); history.replaceState(null, '', location.pathname); }
+    else opened = sessionStorage.getItem(KEY) || opened;
+  } catch (e) { /* no storage: work from the address as it is */ }
+  const Q = new URLSearchParams(opened);
   const BASE = String(Q.get('baseUrl') || Q.get('hostUrl') || '').replace(/\/+$/, '');
-  const live = /^https:\/\//i.test(BASE) && !!(Q.get('sid') || Q.get('authHash'));
+  // Only our own Wialon server: a forged link must not make the page load code from another site
+  const HOST = 'yollarlocal.az', own = (() => { try { const u = new URL(BASE); return u.protocol === 'https:' && u.hostname === HOST; } catch (e) { return false; } })();
+  const live = own && !!(Q.get('sid') || Q.get('authHash'));
   let chain = Promise.resolve(), gen = 0, resId = null, groupId = null, useReports = true;
   const units = new Map(), days = new Map();          // days: "YYYY-MM-DD" → Map(unitId → {at, trips})
 
@@ -189,6 +198,7 @@
     return any;
   }
 
-  const api = window.YollarSpeed = { live, start, setAccount, load, setLimit, locate, place, dayKey, units,
+  const forget = () => { try { sessionStorage.removeItem(KEY); } catch (e) { /* nothing was kept */ } };
+  const api = window.YollarSpeed = { live, lang: Q.get('lang'), forget, start, setAccount, load, setLimit, locate, place, dayKey, units,
     _test: { set transport(f) { transport = f; }, set geocode(f) { geocode = f; }, days } };
 })();

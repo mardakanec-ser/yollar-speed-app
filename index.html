@@ -1,9 +1,11 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
 <title>Yollar Speed</title>
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 </head><body>
-<div class="w top"><img src="assets/yollar-logo-dark.png" alt="Yollar GPS tuning"><div class="lang" id="lang"><button data-l="az">AZ</button><button data-l="ru">RU</button><button data-l="en">EN</button></div></div>
+<div class="w top" id="top"><img src="assets/yollar-logo-dark.png" alt="Yollar GPS tuning"><div class="lang" id="lang"><button data-l="az">AZ</button><button data-l="ru">RU</button><button data-l="en">EN</button></div></div>
+<div id="lock"><p id="lockt"></p></div>
 <header class="hero"><img src="assets/header.jpg" alt="">
  <div class="w">
  <div class="gw"><div class="g"><svg id="gauge" viewBox="0 0 330 236" aria-hidden="true"></svg><div class="c"><button id="minus" type="button">−</button><input id="limit" type="number" min="20" max="170" step="5" value="80"><button id="plus" type="button">+</button></div><div class="cap" data-t="limit"></div></div><button class="ownb" id="ownb" type="button"><span data-t="own"></span><b id="ownn"></b></button></div>
@@ -21,6 +23,6 @@
 </main>
 <div id="paper"></div>
 <dialog id="dlg" aria-labelledby="dlgh"><div class="dh"><h2 id="dlgh" data-t="own"></h2><p id="hint"></p><input class="f" id="find" type="search" autocomplete="off"></div><div id="ul"></div><div class="df"><button id="done" type="button" data-t="done"></button></div></dialog>
-<script src="wialon-data.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="wialon-data.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body></html>
