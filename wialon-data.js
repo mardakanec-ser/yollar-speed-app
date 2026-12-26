@@ -114,14 +114,14 @@
       return whole(ids);
     }
   }
-  async function points(u, trip, floor) { // only the points above floor are kept; b = 1 when the point does not continue the previous one
+  async function points(u, trip, floor) { // only the points above floor (by GPS or CAN) are kept; b = 1 when the point does not continue the previous one
     const r = await call('messages/load_interval', { itemId: u.id, timeFrom: trip.t1, timeTo: trip.t2, flags: 0x1, flagsMask: 0xFF01, loadCount: 0xFFFFFFFF });
     const out = []; let cut = 0;
     for (const m of (Array.isArray(r) ? r : r.messages) || []) {
       if (!m.pos || m.pos.s > GPS_MAX) continue;
-      if (m.pos.s <= floor) { cut = 1; continue; }
       let c = m.p ? [u.canP, ...CAN_PARAMS].map(k => m.p[k]).find(x => typeof x === 'number' && x >= 0 && x < CAN_MAX) : undefined; // some sensors name a parameter the tracker does not send
-      c = c === undefined ? null : Math.round(c); if (c !== null) u.can = 1;
+      c = c === undefined || (c === 0 && m.pos.s > 30) ? null : Math.round(c); if (c !== null) u.can = 1; // 0 on the move = the bus was silent
+      if (Math.max(m.pos.s, c || 0) <= floor) { cut = 1; continue; }
       out.push({ t: local(m.t), gps: m.pos.s, can: c, lat: m.pos.y, lon: m.pos.x, b: cut }); cut = 0;
     }
     return out;
@@ -132,7 +132,8 @@
     u.msgs = all; u.ver++;
   }
   // from, to: "YYYY-MM-DD"; limitOf(u) → km/h; onStep({day, done, total}) after every portion. A newer call stops the older one.
-  async function load(list, from, to, limitOf, onStep) {
+  // margin: trips are picked by their top GPS speed, for CAN a trip that comes this close to the limit is looked through too.
+  async function load(list, from, to, limitOf, onStep, margin = 0) {
     const my = ++gen, keys = [];
     for (let t = dayStart(to) + 43200; keys.length < 31; t -= 86400) { const k = dayKey(new Date(t * 1000)); if (k < from) break; keys.push(k); }
     const today = dayKey(new Date());
@@ -149,7 +150,7 @@
         }
       }
       const jobs = [];
-      for (const u of list) { const lim = limitOf(u), r = D.get(u.id); if (r) for (const t of r.trips) if (t.max > lim && (!t.pts || t.floor > lim)) jobs.push([u, t, Math.max(10, lim - 10)]); }
+      for (const u of list) { const lim = limitOf(u), r = D.get(u.id); if (r) for (const t of r.trips) if (t.max > lim - margin && (!t.pts || t.floor > lim)) jobs.push([u, t, Math.max(10, lim - 10)]); }
       let shown = Date.now(); const dirty = new Set();
       for (let j = 0; j < jobs.length; j++) {
         const [u, t, floor] = jobs[j], pts = await points(u, t, floor); if (my !== gen) { dirty.forEach(rebuild); return false; }
